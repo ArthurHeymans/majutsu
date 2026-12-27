@@ -355,6 +355,20 @@ INITIAL-SECTION SELECT-SECTION &rest BINDINGS)"
         (run-hooks 'majutsu-post-create-buffer-hook)))
     buffer))
 
+(defun majutsu--release-section-markers (section)
+  "Replace the markers of SECTION and its descendants with position 1.
+Erasing a buffer keeps its markers, and Emacs adjusts every one of them on
+each insertion until they are garbage collected.  Position 1 is where
+erasing leaves them, so code still holding a replaced section can read it."
+  (magit-map-sections
+   (lambda (section)
+     (dolist (slot '(start content end))
+       (let ((position (slot-value section slot)))
+         (when (markerp position)
+           (set-marker position nil)
+           (setf (slot-value section slot) 1)))))
+   section))
+
 (defun majutsu--refresh-buffer-function ()
   "Return the refresh function for the current Majutsu buffer, if any.
 The function name is derived from `major-mode' by replacing the
@@ -368,6 +382,8 @@ The function name is derived from `major-mode' by replacing the
                            majutsu-refresh-buffer-internal)))
            (lambda ()
              (let ((inhibit-read-only t))
+               (when magit-root-section
+                 (majutsu--release-section-markers magit-root-section))
                (erase-buffer)
                (save-excursion
                  (funcall fn))))))))

@@ -55,6 +55,35 @@
      (delay-mode-hooks (majutsu-mode-test-dummy-mode))
      ,@body))
 
+(define-derived-mode majutsu-mode-test-nested-mode majutsu-mode "MjNested"
+  "Throwaway Majutsu mode whose render has a child section."
+  :interactive nil)
+
+(defun majutsu-mode-test-nested-refresh-buffer ()
+  "Render a root section with one foldable child."
+  (magit-insert-section (nestedbuf)
+    (magit-insert-section (nestedchild)
+      (magit-insert-heading "heading")
+      (insert "body\n"))))
+
+(ert-deftest majutsu-mode-refresh/releases-replaced-section-markers ()
+  "A refresh leaves no markers of the replaced sections in the buffer.
+Each one would slow down every later insertion until it is collected."
+  (with-temp-buffer
+    (delay-mode-hooks (majutsu-mode-test-nested-mode))
+    (majutsu-refresh-buffer-internal)
+    (goto-char (point-min))
+    (magit-section-update-highlight t)
+    (let* ((old (car (oref magit-root-section children)))
+           (markers (list (oref old start) (oref old content) (oref old end))))
+      (majutsu-refresh-buffer-internal)
+      (dolist (marker markers)
+        (should-not (marker-buffer marker)))
+      (let ((new (car (oref magit-root-section children))))
+        (should-not (eq old new))
+        (should (eq (magit-current-section) new))
+        (should (eq (marker-buffer (oref new start)) (current-buffer)))))))
+
 (ert-deftest majutsu-mode-refresh/plain-refresh-runs-once ()
   "A refresh without interference renders exactly once."
   (majutsu-mode-test--with-dummy-buffer
